@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Healthy Ecosystems Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="dashboard-shell">
+    <aside class="desktop-nav" aria-label="Desktop navigation">
+      <p class="desktop-nav-title">Healthy Ecosystems</p>
+      <button class="desktop-nav-item active" data-nav="home" onclick="showHome()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7"></path><path d="M5 10v10h14V10"></path></svg>
+        <span>Home</span>
+      </button>
+      <button class="desktop-nav-item" data-nav="search" onclick="showSearchPage()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <span>Search</span>
+      </button>
+      <button class="desktop-nav-item" data-nav="scan" onclick="promptBarcode()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M8 8h2v2H8z"></path><path d="M14 8h2v2h-2z"></path><path d="M8 14h2v2H8z"></path><path d="M14 14h2v2h-2z"></path></svg>
+        <span>Scan</span>
+      </button>
+      <button class="desktop-nav-item" data-nav="list" onclick="showListPage()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+        <span>List</span>
+      </button>
+      <button class="desktop-nav-item" data-nav="profile" onclick="showProfile()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 21c0-4 3-7 7-7s7 3 7 7"></path></svg>
+        <span>Profile</span>
+      </button>
+    </aside>
+
+    <section class="dashboard" id="dashboard">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="status-icons">
+          <span class="island"></span>
+          <span class="signal"></span>
+        </div>
+      </div>
+
+      <header class="user-bar">
+        <h1>Liam Nelson <span id="headerLeaderboardRank">#1</span></h1>
+        <div class="user-avatar">LN</div>
+      </header>
+
+      <div class="desktop-topbar">
+        <div class="search-wrap">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="searchInputDesktop" class="search-input" type="text" placeholder="Search food products…" list="searchSuggestions" autocomplete="off" />
+          <div id="searchSuggestionListDesktop" class="search-suggestion-panel" role="listbox" aria-label="Search suggestions"></div>
+        </div>
+      </div>
+
+      <div class="search-wrap mobile-search">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="searchInput" class="search-input" type="text" placeholder="Search food products…" list="searchSuggestions" autocomplete="off" />
+        <div id="searchSuggestionList" class="search-suggestion-panel" role="listbox" aria-label="Search suggestions"></div>
+      </div>
+
+      <datalist id="searchSuggestions"></datalist>
+
+      <div class="quick-bar" id="quickBar">
+        <button class="quick-chip" data-q="nutella">Nutella</button>
+        <button class="quick-chip" data-q="coca cola">Coca-Cola</button>
+        <button class="quick-chip" data-q="yogurt organic">Organic Yogurt</button>
+        <button class="quick-chip" data-q="granola">Granola</button>
+        <button class="quick-chip" data-q="olive oil">Olive Oil</button>
+        <button class="quick-chip" data-q="oat milk">Oat Milk</button>
+      </div>
+
+      <section class="card hero-card snapshot-only">
+        <div class="hero-top">
+          <div>
+            <p class="hero-title">Ecosystems Score</p>
+            <p class="hero-rank"><b id="heroWeeklyRank">#1</b> <span>(this week)</span></p>
+          </div>
+          <button class="icon-btn" aria-label="Info" onclick="openScoreInfoModal()">i</button>
+        </div>
+
+        <div class="hero-score-row">
+          <p class="hero-score" id="homeEcosystemScore">1000</p>
+          <p class="hero-trip"><span>▲</span> <span id="homeHealthyPurchases">0 healthy buys</span></p>
+        </div>
+
+        <div class="rating-block">
+          <p id="homeRatingLabel">Rating Status</p>
+          <div class="rating-row">
+            <div class="rating-track">
+              <span class="segment-low" id="homeStatusLow"></span>
+              <span class="segment-mid" id="homeStatusMid"></span>
+              <span class="segment-high" id="homeStatusHigh"></span>
+            </div>
+            <button class="recent-btn" type="button" onclick="openRecentContributionModal()">Recent</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="metric card snapshot-only">
+        <div>
+          <p class="metric-label">Emissions</p>
+          <p class="metric-sub" id="emissionsSub">(this month)</p>
+        </div>
+        <p class="metric-value" id="emissionsValue">0.00kg</p>
+      </section>
+
+      <section class="metric card snapshot-only">
+        <div>
+          <p class="metric-label">Budget</p>
+          <p class="metric-sub" id="budgetSub">(this month)</p>
+        </div>
+        <div>
+          <p class="metric-value" id="budgetValue">$0.00 / $0.00</p>
+          <button class="metric-edit-btn" type="button" onclick="openBudgetSettingsModal()">Edit budget</button>
+        </div>
+      </section>
+
+      <section class="metric card snapshot-only">
+        <div>
+          <p class="metric-label">Dollar</p>
+          <p class="metric-sub" id="dollarSub">(stays local this month)</p>
+        </div>
+        <div>
+          <p class="metric-value" id="dollarValue">$0.00</p>
+          <button class="metric-edit-btn" type="button" onclick="openLocationSettingsModal()">Update location</button>
+        </div>
+      </section>
+
+      <div class="detail-grid snapshot-only">
+        <section class="card mini">
+          <p class="mini-title">Health Score</p>
+          <p class="mini-sub">(products only)</p>
+          <div class="gauge">
+            <div class="gauge-arc" id="homeHealthGaugeArc"></div>
+            <div class="gauge-mask"></div>
+            <div class="gauge-tick" id="homeHealthGaugeTick"></div>
+            <p id="homeHealthScore">0</p>
+          </div>
+        </section>
+
+        <section class="card mini list-card-static">
+          <p class="mini-title">My List</p>
+          <p class="mini-sub" id="homeListSummary">(composition)</p>
+          <div id="homeListStats"></div>
+        </section>
+      </div>
+
+      <div id="content"></div>
+
+      <nav class="tab-bar" aria-label="Bottom navigation">
+        <button class="tab-item active" data-nav="home" aria-label="Home" onclick="showHome()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7"></path><path d="M5 10v10h14V10"></path></svg>
+        </button>
+        <button class="tab-item" data-nav="search" aria-label="Search" onclick="showSearchPage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        </button>
+        <button class="tab-item" data-nav="scan" aria-label="Scan" onclick="promptBarcode()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M8 8h2v2H8z"></path><path d="M14 8h2v2h-2z"></path><path d="M8 14h2v2H8z"></path><path d="M14 14h2v2h-2z"></path></svg>
+        </button>
+        <button class="tab-item" data-nav="list" aria-label="List" onclick="showListPage()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+        </button>
+        <button class="tab-item" data-nav="profile" aria-label="Profile" onclick="showProfile()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M5 21c0-4 3-7 7-7s7 3 7 7"></path></svg>
+        </button>
+      </nav>
+
+      <section id="profilePage" class="profile-page-view" aria-hidden="true">
+        <p class="profile-page-title">Profile</p>
+
+        <div class="profile-head card">
+          <div class="profile-avatar">LN</div>
+          <div>
+            <h2>Liam Nelson</h2>
+            <p id="profileLeaderboardLabel">Leaderboard #1</p>
+          </div>
+        </div>
+
+        <div class="profile-stats card">
+          <div>
+            <strong id="profileMonthlyGain">+0</strong>
+            <span>Monthly Score Gain</span>
+          </div>
+          <div>
+            <strong id="profilePoints">0</strong>
+            <span>Points</span>
+          </div>
+          <div>
+            <strong id="profileHealth">0</strong>
+            <span>Health</span>
+          </div>
+        </div>
+
+        <section class="profile-list card">
+          <div class="profile-list-head">
+            <h3>Top Bought Items</h3>
+          </div>
+          <div id="topBoughtList"></div>
+        </section>
+
+        <section class="profile-list card">
+          <div class="profile-list-head">
+            <h3>Recent Buys</h3>
+          </div>
+          <div id="recentBoughtList"></div>
+        </section>
+
+        <section class="profile-list card">
+          <div class="profile-list-head leaderboard-title">
+            <h3>Weekly Leaderboard</h3>
+            <span id="profileWeeklyRank">#1</span>
+          </div>
+          <div id="weeklyLeaderboard"></div>
+        </section>
+
+        <section class="profile-list card">
+          <div class="profile-list-head leaderboard-title">
+            <h3>All-Time Leaderboard</h3>
+            <span id="profileRank">#1</span>
+          </div>
+          <div id="allTimeLeaderboard"></div>
+        </section>
+      </section>
+
+      <section id="listPage" class="list-page-view" aria-hidden="true">
+        <p class="profile-page-title">My List</p>
+
+        <section class="profile-list card">
+          <div class="profile-list-head">
+            <h3>Bought Items</h3>
+            <span id="boughtCount">0</span>
+          </div>
+          <div id="boughtList" class="shopping-list"></div>
+        </section>
+
+        <section class="profile-list card">
+          <div class="profile-list-head">
+            <h3>Want to Buy</h3>
+            <span id="wantCount">0</span>
+          </div>
+          <div id="wantList" class="shopping-list"></div>
+        </section>
+      </section>
+
+      <section id="budgetSettingsModal" class="settings-modal" aria-hidden="true">
+        <div class="settings-modal-backdrop" onclick="closeBudgetSettingsModal()"></div>
+        <div class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="budgetSettingsTitle">
+          <div class="settings-head">
+            <h3 id="budgetSettingsTitle">Budget Settings</h3>
+            <button type="button" class="settings-close-btn" onclick="closeBudgetSettingsModal()" aria-label="Close">×</button>
+          </div>
+
+          <div class="metric-controls-grid">
+            <label class="metric-control">
+              <span>Budget</span>
+              <input id="budgetAmountInput" type="number" min="0" step="1" placeholder="250" />
+            </label>
+            <label class="metric-control">
+              <span>Period</span>
+              <select id="budgetPeriodSelect">
+                <option value="week">Weekly</option>
+                <option value="month">Monthly</option>
+              </select>
+            </label>
+          </div>
+          <p class="settings-note">Update your target budget and time period.</p>
+          <div class="settings-actions">
+            <button type="button" class="metric-edit-btn" onclick="closeBudgetSettingsModal()">Done</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="locationSettingsModal" class="settings-modal" aria-hidden="true">
+        <div class="settings-modal-backdrop" onclick="closeLocationSettingsModal()"></div>
+        <div class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="locationSettingsTitle">
+          <div class="settings-head">
+            <h3 id="locationSettingsTitle">Location Settings</h3>
+            <button type="button" class="settings-close-btn" onclick="closeLocationSettingsModal()" aria-label="Close">×</button>
+          </div>
+
+          <div class="metric-controls-grid">
+            <label class="metric-control">
+              <span>State (auto)</span>
+              <input id="stateInput" type="text" placeholder="Auto from city" maxlength="32" readonly />
+            </label>
+            <label class="metric-control">
+              <span>City</span>
+              <input id="cityInput" type="text" placeholder="Austin" list="citySuggestions" autocomplete="off" />
+            </label>
+          </div>
+
+          <datalist id="citySuggestions"></datalist>
+
+          <p class="settings-note">Type city to auto-fill state and recalculate your local-dollar estimate.</p>
+          <div class="settings-actions">
+            <button type="button" class="metric-edit-btn" onclick="closeLocationSettingsModal()">Done</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="scoreInfoModal" class="settings-modal" aria-hidden="true">
+        <div class="settings-modal-backdrop" onclick="closeScoreInfoModal()"></div>
+        <div class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="scoreInfoTitle">
+          <div class="settings-head">
+            <h3 id="scoreInfoTitle">How Ecosystems Score Works</h3>
+            <button type="button" class="settings-close-btn" onclick="closeScoreInfoModal()" aria-label="Close">×</button>
+          </div>
+          <div id="scoreInfoContent" class="modal-scroll-content"></div>
+          <div class="settings-actions">
+            <button type="button" class="metric-edit-btn" onclick="closeScoreInfoModal()">Close</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="recentContributionModal" class="settings-modal" aria-hidden="true">
+        <div class="settings-modal-backdrop" onclick="closeRecentContributionModal()"></div>
+        <div class="settings-modal-card" role="dialog" aria-modal="true" aria-labelledby="recentContributionTitle">
+          <div class="settings-head">
+            <h3 id="recentContributionTitle">Recent Score Contributors</h3>
+            <button type="button" class="settings-close-btn" onclick="closeRecentContributionModal()" aria-label="Close">×</button>
+          </div>
+          <div id="recentContributionList" class="modal-scroll-content"></div>
+          <div class="settings-actions">
+            <button type="button" class="metric-edit-btn" onclick="closeRecentContributionModal()">Close</button>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
