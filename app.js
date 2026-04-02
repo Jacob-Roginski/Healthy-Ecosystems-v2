@@ -1,8 +1,16 @@
 // ─── Configuration ──────────────────────────────────────────
 const API_SEARCH  = 'https://world.openfoodfacts.org/cgi/search.pl';
 const API_PRODUCT = 'https://world.openfoodfacts.org/api/v2/product';
+const API_SEARCH_US = 'https://us.openfoodfacts.org/cgi/search.pl';
+const API_EWG_PRODUCT = 'https://api.ewg.org/food';
+const API_STORE_LOOKUP = 'https://nominatim.openstreetmap.org/search';
+const API_PROXY_BASE = '/api';
+const API_PROXY_OFF_SEARCH = `${API_PROXY_BASE}/off-search`;
+const API_PROXY_OFF_PRODUCT = `${API_PROXY_BASE}/off-product`;
+const API_PROXY_EWG_PRODUCT = `${API_PROXY_BASE}/ewg`;
+const API_PROXY_STORE_SIGNAL = `${API_PROXY_BASE}/store-signal`;
 const SEARCH_FIELDS = 'product_name,brands,code,image_front_small_url,image_front_url,nutriscore_grade,ecoscore_grade,nova_group';
-const DETAIL_FIELDS = 'product_name,brands,code,quantity,categories,allergens,ingredients_text,image_url,image_front_url,image_front_small_url,image_nutrition_url,image_ingredients_url,image_packaging_url,nutriscore_grade,nutriscore_score,ecoscore_grade,ecoscore_score,nova_group,nutriments,nutrient_levels,selected_images';
+const DETAIL_FIELDS = 'product_name,brands,code,quantity,categories,allergens,ingredients_text,image_url,image_front_url,image_front_small_url,image_nutrition_url,image_ingredients_url,image_packaging_url,product_url,url,link,nutriscore_grade,nutriscore_score,ecoscore_grade,ecoscore_score,nova_group,nutriments,nutrient_levels,selected_images';
 
 const content   = document.getElementById('content');
 const searchInp = document.getElementById('searchInput');
@@ -85,6 +93,7 @@ let searchState = {
   page: 1,
   totalPages: 1
 };
+let homeLiveSnapshot = null;
 
 // Sync both inputs
 function syncInputs(source) {
@@ -149,12 +158,7 @@ document.addEventListener('click', (e) => {
 });
 
 const quickBar = document.getElementById('quickBar');
-const DEFAULT_QUICK_CHIPS = quickBar
-  ? Array.from(quickBar.querySelectorAll('.quick-chip')).map((chip) => ({
-      q: chip.dataset.q || '',
-      label: chip.textContent || ''
-    }))
-  : [];
+const DEFAULT_QUICK_CHIPS = [];
 
 if (quickBar) {
   renderQuickSearchChips();
@@ -171,20 +175,29 @@ if (quickBar) {
   });
 }
 
-// Keep bottom nav active state visual
+// Keep nav active state visual
 const navItems = Array.from(document.querySelectorAll('.tab-item, .desktop-nav-item'));
+const landingNavItems = Array.from(document.querySelectorAll('.landing-link[data-nav]'));
 
 function setActiveTab(name) {
   navItems.forEach((button) => {
     button.classList.toggle('active', button.dataset.nav === name);
   });
+
+  // Landing tabs only have Demo + About, so map non-about states to Demo.
+  const landingName = name === 'profile' ? 'profile' : 'home';
+  landingNavItems.forEach((button) => {
+    button.classList.toggle('active', button.dataset.nav === landingName);
+  });
 }
 
 // ─── Search ─────────────────────────────────────────────────
 async function doSearch(query, page = 1) {
+  const cleanedQuery = String(query || '').trim();
+  if (!cleanedQuery) return;
   if (!content) return;
   if (page === 1) {
-    rememberRecentSearch(query);
+    rememberRecentSearch(cleanedQuery);
     renderQuickSearchChips();
   }
   if (dashboard) {
@@ -195,16 +208,20 @@ async function doSearch(query, page = 1) {
 
   searchState = {
     ...searchState,
-    query,
+    query: cleanedQuery,
     page: Math.max(1, page)
   };
 
   content.innerHTML = '<div class="spinner"></div><p class="loading-text">Searching…</p>';
   try {
-    const url = `${API_SEARCH}?search_terms=${encodeURIComponent(query)}&json=true&page=${searchState.page}&page_size=${PAGE_SIZE}&fields=${SEARCH_FIELDS}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    renderSearchResults(data, query, searchState.page);
+    const data = await fetchOpenFoodFactsSearch({
+      search_terms: cleanedQuery,
+      json: 'true',
+      page: String(searchState.page),
+      page_size: String(PAGE_SIZE),
+      fields: SEARCH_FIELDS
+    });
+    renderSearchResults(data, cleanedQuery, searchState.page);
   } catch (err) {
     content.innerHTML = `<div class="empty-state"><h3>Network Error</h3><p>${err.message}</p></div>`;
   }
@@ -222,7 +239,9 @@ function renderSearchResults(data, query, page) {
   searchState.totalPages = totalPages;
 
   const products = (data.products || []).filter(p => p.product_name);
-  if (!products.length) {
+  const rankedProducts = rankSearchResults(products, query);
+  const relevantProducts = rankedProducts.filter((entry) => entry.relevance >= getSearchRelevanceThreshold(query)).map((entry) => entry.product);
+  if (!relevantProducts.length) {
     content.innerHTML = `<div class="results-head fade-in">
       <button class="back-home-btn" onclick="showHome()">Home</button>
       <p>0 results for "${esc(query)}"</p>
@@ -234,11 +253,11 @@ function renderSearchResults(data, query, page) {
   }
   let html = `<div class="results-head fade-in">
     <button class="back-home-btn" onclick="showHome()">Home</button>
-    <p>${totalCount.toLocaleString()} results for "${esc(query)}"</p>
+    <p>${relevantProducts.length.toLocaleString()} relevant results for "${esc(query)}"</p>
     <button class="filter-pill" type="button">Filter</button>
   </div>`;
   html += '<div class="product-grid fade-in">';
-  for (const p of products) {
+  for (const p of relevantProducts) {
     const img = p.image_front_small_url || p.image_front_url || '';
     const ns  = p.nutriscore_grade || '';
     const eco = p.ecoscore_grade || '';
@@ -256,6 +275,28 @@ function renderSearchResults(data, query, page) {
   html += '</div>';
   html += renderPagination(totalPages, page);
   content.innerHTML = html;
+}
+
+function rankSearchResults(products, query) {
+  const needle = normalizeSearchText(query);
+  if (!needle) {
+    return (products || []).map((product) => ({ product, relevance: 1 }));
+  }
+
+  const ranked = (products || []).map((product) => {
+    const relevance = getProductRelevance(product, needle);
+    return { product, relevance };
+  });
+
+  ranked.sort((a, b) => b.relevance - a.relevance);
+  return ranked;
+}
+
+function getSearchRelevanceThreshold(query) {
+  const normalized = normalizeSearchText(query);
+  if (normalized.length <= 3) return 0.35;
+  if (normalized.length <= 6) return 0.45;
+  return 0.52;
 }
 
 function renderPagination(totalPages, currentPage) {
@@ -304,9 +345,7 @@ async function loadProduct(code) {
   }
   content.innerHTML = '<div class="spinner"></div><p class="loading-text">Loading product…</p>';
   try {
-    const url = `${API_PRODUCT}/${code}.json?fields=${DETAIL_FIELDS}`;
-    const res = await fetch(url);
-    const data = await res.json();
+    const data = await fetchOpenFoodFactsProduct(code, DETAIL_FIELDS);
     if (data.status === 0) throw new Error('Product not found');
     renderProduct(data.product);
   } catch (err) {
@@ -326,6 +365,7 @@ function renderProduct(p) {
     name: p.product_name || 'Unknown item',
     brand: p.brands || '',
     image: p.image_front_small_url || p.image_front_url || '',
+    siteUrl: getProductSiteUrl(p),
     score: (p.nutriscore_grade || '').toUpperCase(),
     co2Kg: estimate.co2Kg,
     price: estimate.price,
@@ -348,10 +388,13 @@ function renderProduct(p) {
   const images = [p.image_front_url, p.image_nutrition_url, p.image_ingredients_url, p.image_packaging_url].filter(Boolean);
 
   let html = `
-  <button class="back-btn" onclick="goHome()">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-    Back to results
-  </button>
+  <div class="detail-nav-row fade-in">
+    <button class="detail-nav-btn" onclick="showHome()">Home</button>
+    <button class="detail-nav-btn" onclick="showSearchPage()">Search Again</button>
+    <button class="detail-nav-btn subtle" onclick="goHome()">Back to Results</button>
+  </div>
+
+  <div class="detail-page-title fade-in">Product Details</div>
 
   <div class="detail-layout">
   <div class="detail-left">
@@ -367,6 +410,7 @@ function renderProduct(p) {
       <div class="product-actions">
         <button class="save-btn" onclick="saveCurrentProduct('bought')">+ Bought</button>
         <button class="save-btn alt" onclick="saveCurrentProduct('want')">+ Want</button>
+        <a class="save-btn site-link" href="${esc(getProductSiteUrl(p))}" target="_blank" rel="noopener noreferrer">Open Site</a>
       </div>
       <div class="rating-row">
         <span class="rating-text">Rating</span>
@@ -530,8 +574,689 @@ function showHome() {
     content.innerHTML = homeContentMarkup;
   }
   setActiveTab('home');
+  populateHomeDemoSelectors();
   updateDashboardMetrics();
   renderHomeEcosystemSummary();
+}
+
+async function calculateHomeDemo() {
+  const productInput = document.getElementById('demoProductInput');
+  const storeSelect = document.getElementById('demoStoreSelect');
+  const product = productInput ? String(productInput.value || '').trim() : '';
+  const store = storeSelect ? String(storeSelect.value || '').trim() : '';
+  if (!product) {
+    showToast('Type a food product first.', 'warning');
+    return;
+  }
+
+  setHomeDemoLoading(true);
+  try {
+    const insight = await getLiveHomeInsight(product, store);
+    if (!insight) {
+      setHomeCalcDebug('No matching products found for that input.');
+      setHomeMethodExample(null);
+      showToast('No live score found for that product.', 'warning');
+      return;
+    }
+
+    homeLiveSnapshot = insight;
+    applyHomeDemoInsight(insight);
+    setHomeCalcDebug(insight.debugSummary || 'Calculated from live product matches.');
+    setHomeMethodExample(insight);
+  } catch (err) {
+    setHomeCalcDebug(`Lookup error: ${err.message}`);
+    setHomeMethodExample(null);
+    showToast(`Live score lookup failed: ${err.message}`, 'warning');
+  } finally {
+    setHomeDemoLoading(false);
+  }
+}
+
+function setHomeCalcDebug(message) {
+  const debugEl = document.getElementById('homeCalcDebug');
+  if (!debugEl) return;
+  debugEl.textContent = String(message || '');
+}
+
+function setHomeMethodExample(insight) {
+  const singleScoreEl = document.getElementById('homeSingleMethodScore');
+  const singleMetaEl = document.getElementById('homeSingleMethodMeta');
+  const avgScoreEl = document.getElementById('homeAverageMethodScore');
+  const avgMetaEl = document.getElementById('homeAverageMethodMeta');
+  if (!singleScoreEl || !singleMetaEl || !avgScoreEl || !avgMetaEl) return;
+
+  if (!insight || !insight.methodExample) {
+    singleScoreEl.textContent = '--';
+    singleMetaEl.textContent = 'Waiting for a calculation';
+    avgScoreEl.textContent = '--';
+    avgMetaEl.textContent = 'Waiting for a calculation';
+    return;
+  }
+
+  const single = insight.methodExample.single;
+  const averaged = insight.methodExample.averaged;
+
+  singleScoreEl.textContent = `${single.healthScore}/100`;
+  singleMetaEl.textContent = `${single.name} · $${single.price.toFixed(2)} · ${single.co2Kg.toFixed(2)}kg`;
+
+  avgScoreEl.textContent = `${averaged.healthScore}/100`;
+  avgMetaEl.textContent = `${averaged.count} matches · $${averaged.price.toFixed(2)} · ${averaged.co2Kg.toFixed(2)}kg`;
+}
+
+async function viewProductsByPlace() {
+  const productInput = document.getElementById('demoProductInput');
+  const storeSelect = document.getElementById('demoStoreSelect');
+  const resultsEl = document.getElementById('demoProductResults');
+  const viewBtn = document.querySelector('.demo-view-btn');
+  if (!storeSelect || !resultsEl) return;
+
+  const store = String(storeSelect.value || '').trim();
+  const product = productInput ? String(productInput.value || '').trim() : '';
+  if (!store) {
+    showToast('Choose a place first.', 'warning');
+    return;
+  }
+
+  const originalBtnText = viewBtn ? viewBtn.textContent : '';
+  if (viewBtn) {
+    viewBtn.disabled = true;
+    viewBtn.textContent = 'Loading...';
+  }
+
+  resultsEl.classList.add('visible');
+  resultsEl.innerHTML = '<p class="demo-product-results-hint">Loading products...</p>';
+
+  try {
+    const candidates = await fetchFlexiblePlaceProducts(product, store);
+    const ranked = rankProductsByPlace(candidates, product, store);
+    const visibleProducts = ranked.slice(0, 10);
+    renderHomePlaceProducts(visibleProducts, store, resultsEl);
+  } catch (err) {
+    resultsEl.innerHTML = `<p class="demo-product-results-hint">Could not load products for ${esc(store)}. (${esc(err.message)})</p>`;
+  } finally {
+    if (viewBtn) {
+      viewBtn.disabled = false;
+      viewBtn.textContent = originalBtnText || 'View Products';
+    }
+  }
+}
+
+async function fetchFlexiblePlaceProducts(productQuery, storeName) {
+  const terms = buildFlexibleSearchTerms(productQuery, storeName);
+  const byKey = new Map();
+
+  for (const term of terms) {
+    try {
+      const data = await fetchOpenFoodFactsSearch({
+        search_terms: term,
+        json: 'true',
+        page: '1',
+        page_size: '40',
+        fields: 'code,product_name,brands,stores,image_front_small_url,image_front_url,nutriscore_grade,ecoscore_grade'
+      });
+      const rows = Array.isArray(data.products) ? data.products : [];
+      for (const row of rows) {
+        if (!row || !row.product_name) continue;
+        const key = String(row.code || `${row.product_name}|${row.brands || ''}`).toLowerCase();
+        if (!key) continue;
+        byKey.set(key, row);
+      }
+      if (byKey.size >= 120) break;
+    } catch {
+      // Continue with the next fallback query.
+    }
+  }
+
+  return Array.from(byKey.values());
+}
+
+function buildFlexibleSearchTerms(productQuery, storeName) {
+  const product = normalizeSearchText(productQuery);
+  const store = normalizeSearchText(storeName);
+  const typoRelaxedProduct = relaxTypoText(product);
+  const productTokens = product.split(/\s+/).filter(Boolean);
+
+  return dedupeTerms([
+    [product, store].filter(Boolean).join(' ').trim(),
+    product,
+    typoRelaxedProduct,
+    productTokens.slice(0, 2).join(' ').trim()
+  ]);
+}
+
+function relaxTypoText(value) {
+  return String(value || '')
+    .replace(/(.)\1{2,}/g, '$1$1')
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function rankProductsByPlace(products, productQuery, storeName) {
+  const placeNeedle = normalizeSearchText(storeName);
+  const productNeedle = normalizeSearchText(productQuery);
+  const base = (products || []).filter((item) => item && item.product_name);
+
+  const scored = base.map((item) => {
+    const stores = normalizeSearchText(item.stores || '');
+    const brands = normalizeSearchText(item.brands || '');
+    const name = normalizeSearchText(item.product_name || '');
+    const productRelevance = getProductRelevance(item, productNeedle);
+    if (productNeedle && productRelevance < getSearchRelevanceThreshold(productNeedle)) {
+      return null;
+    }
+    let score = 0;
+    if (placeNeedle && stores.includes(placeNeedle)) score += 4;
+    if (placeNeedle && brands.includes(placeNeedle)) score += 2;
+    if (productNeedle && name.includes(productNeedle)) score += 2;
+    score += productRelevance * 4.2;
+    if (item.code) score += 0.2;
+    return { item, score };
+  }).filter(Boolean);
+
+  scored.sort((a, b) => b.score - a.score);
+
+  return scored.map((entry) => entry.item);
+}
+
+function getProductRelevance(item, productNeedle) {
+  const needle = normalizeSearchText(productNeedle);
+  if (!needle) return 1;
+
+  const name = normalizeSearchText(typeof item === 'string' ? item : item.product_name || '');
+  const brands = normalizeSearchText(typeof item === 'string' ? '' : item.brands || '');
+  const tokens = needle.split(/\s+/).filter(Boolean);
+
+  let score = 0;
+  if (name.includes(needle)) score += 0.95;
+  if (brands.includes(needle)) score += 0.2;
+
+  if (tokens.length) {
+    let tokenHits = 0;
+    for (const token of tokens) {
+      if (token.length < 2) continue;
+      if (name.includes(token) || brands.includes(token)) tokenHits += 1;
+    }
+    score += (tokenHits / tokens.length) * 0.55;
+  }
+
+  score += overlapTokenScore(name, needle) * 0.85;
+  score += getTextSimilarity(name, needle) * 0.7;
+  return score;
+}
+
+function getTextSimilarity(a, b) {
+  const left = normalizeSearchText(a);
+  const right = normalizeSearchText(b);
+  if (!left || !right) return 0;
+  if (left === right) return 1;
+
+  const distance = levenshteinDistance(left, right);
+  const longest = Math.max(left.length, right.length);
+  if (!longest) return 0;
+  return Math.max(0, 1 - distance / longest);
+}
+
+function levenshteinDistance(a, b) {
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp = Array.from({ length: rows }, () => Array(cols).fill(0));
+
+  for (let i = 0; i < rows; i += 1) dp[i][0] = i;
+  for (let j = 0; j < cols; j += 1) dp[0][j] = j;
+
+  for (let i = 1; i < rows; i += 1) {
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+
+  return dp[a.length][b.length];
+}
+
+function renderHomePlaceProducts(products, storeName, mountEl) {
+  if (!mountEl) return;
+  mountEl.classList.add('visible');
+  if (!products.length) {
+    mountEl.innerHTML = `<p class="demo-product-results-hint">No product matches found for ${esc(storeName)}.</p>`;
+    return;
+  }
+
+  const cards = products.map((product) => {
+    const code = String(product.code || '').replace(/\D/g, '');
+    const img = product.image_front_small_url || product.image_front_url || '';
+    const nutri = String(product.nutriscore_grade || '').trim().toUpperCase();
+    const eco = String(product.ecoscore_grade || '').trim().toUpperCase();
+    return `<article class="demo-product-card">
+      <img src="${img || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2270%22 height=%2270%22><rect fill=%22%23ece9e2%22 width=%2270%22 height=%2270%22/><text x=%2235%22 y=%2238%22 text-anchor=%22middle%22 fill=%22%236a7b60%22 font-size=%2210%22>No image</text></svg>'}" alt="${esc(product.product_name || 'Product image')}" loading="lazy" />
+      <div>
+        <p class="demo-product-name">${esc(product.product_name || 'Unknown product')}</p>
+        <p class="demo-product-meta">${esc(product.brands || 'Unknown brand')}</p>
+        <p class="demo-product-meta">${nutri ? `Nutri ${esc(nutri)}` : 'Nutri ?'}${eco ? ` • Eco ${esc(eco)}` : ''}</p>
+      </div>
+      ${code ? `<button class="demo-product-open-btn" type="button" onclick="loadProduct('${code}')">Open</button>` : ''}
+    </article>`;
+  }).join('');
+
+  mountEl.innerHTML = `<p class="demo-product-results-title">Products for ${esc(storeName)}</p><div class="demo-product-list">${cards}</div>`;
+}
+
+function populateHomeDemoSelectors() {
+  const productInput = document.getElementById('demoProductInput');
+  const storeSelect = document.getElementById('demoStoreSelect');
+  if (!productInput && !storeSelect) return;
+
+  const trackedItems = [
+    ...getStoredList(STORAGE_KEYS.bought),
+    ...getStoredList(STORAGE_KEYS.want)
+  ];
+  const rankedProducts = rankByFrequency(trackedItems.map((item) => item.name));
+  const rankedStores = rankByFrequency(trackedItems.map((item) => item.brand));
+
+  if (productInput && !productInput.value && rankedProducts.length) {
+    productInput.value = rankedProducts[0];
+  }
+
+  if (productInput && !productInput.dataset.boundSubmit) {
+    productInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      calculateHomeDemo();
+    });
+    productInput.dataset.boundSubmit = '1';
+  }
+
+  if (storeSelect) {
+    mergeSelectOptions(storeSelect, rankedStores, 8);
+  }
+
+  if (homeLiveSnapshot) {
+    applyHomeDemoInsight(homeLiveSnapshot);
+  }
+}
+
+function rankByFrequency(values) {
+  const counts = new Map();
+  for (const raw of values) {
+    const value = String(raw || '').trim();
+    if (!value) continue;
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([value]) => value);
+}
+
+function mergeSelectOptions(selectEl, rankedValues, limit) {
+  const existingValues = Array.from(selectEl.options).map((opt) => opt.value).filter(Boolean);
+  const merged = dedupeTerms([...rankedValues, ...existingValues]).slice(0, limit);
+  if (!merged.length) return;
+
+  const current = selectEl.value;
+  selectEl.innerHTML = merged.map((value) => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+  if (merged.includes(current)) {
+    selectEl.value = current;
+  }
+}
+
+function setHomeDemoLoading(isLoading) {
+  const btn = document.querySelector('.demo-calc-btn');
+  if (!btn) return;
+  btn.disabled = Boolean(isLoading);
+  btn.textContent = isLoading ? 'Calculating...' : 'Calculate';
+}
+
+async function getLiveHomeInsight(productQuery, storeName) {
+  let products = [];
+  try {
+    products = await fetchOpenFoodFactsCandidates(productQuery, storeName);
+  } catch {
+    products = [];
+  }
+
+  if (!products.length) {
+    products = [buildFallbackCandidate(productQuery, storeName)];
+  }
+
+  const topCandidates = selectTopOffCandidates(products, productQuery, storeName, 10);
+  if (!topCandidates.length) return null;
+
+  const candidateSummaries = await Promise.all(topCandidates.map(async (candidate) => {
+    const estimate = estimateCurrentProductMeta(candidate);
+    const ewgOverall = await fetchEwgScoreByUpc(candidate.code);
+    const fallbackHealth = getHealthScore({
+      score: (candidate.nutriscore_grade || '').toUpperCase(),
+      co2Kg: estimate.co2Kg
+    });
+    const healthScore = ewgOverall != null ? convertEwgOverallToHealth(ewgOverall) : fallbackHealth;
+    return {
+      product: candidate,
+      estimate,
+      ewgOverall,
+      healthScore
+    };
+  }));
+
+  const representative = candidateSummaries[0];
+  const avgCo2 = candidateSummaries.reduce((sum, item) => sum + item.estimate.co2Kg, 0) / candidateSummaries.length;
+  const avgPrice = candidateSummaries.reduce((sum, item) => sum + item.estimate.price, 0) / candidateSummaries.length;
+  const avgLocal = candidateSummaries.reduce((sum, item) => sum + item.estimate.localAffinity, 0) / candidateSummaries.length;
+  const avgHealth = candidateSummaries.reduce((sum, item) => sum + item.healthScore, 0) / candidateSummaries.length;
+
+  const firstEwg = candidateSummaries.find((item) => item.ewgOverall != null);
+  const ewgOverall = firstEwg ? firstEwg.ewgOverall : null;
+
+  const storeSignal = await fetchStoreSignal(storeName);
+  const storeMultiplier = getStorePriceMultiplier(storeName, storeSignal);
+  const price = getRounded(clamp(avgPrice * storeMultiplier, 0.75, 35), 2);
+  const localAffinity = clamp01(getStoreLocalBoost(storeName, storeSignal) * avgLocal);
+
+  const matchedNames = candidateSummaries
+    .map((item) => String(item.product.product_name || '').trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(', ');
+
+  return {
+    source: ewgOverall != null
+      ? 'ewg+openfoodfacts-average'
+      : representative.product.code
+        ? 'openfoodfacts-average'
+        : 'local-fallback',
+    productName: String(representative.product.product_name || productQuery),
+    brand: String(representative.product.brands || storeName || ''),
+    code: String(representative.product.code || ''),
+    storeName: String(storeName || ''),
+    ewgOverall,
+    healthScore: Math.round(avgHealth),
+    co2Kg: getRounded(clamp(avgCo2, 0.12, 40), 2),
+    price,
+    localAffinity,
+    storeSignalCount: storeSignal,
+    methodExample: {
+      single: {
+        name: String(representative.product.product_name || productQuery),
+        healthScore: representative.healthScore,
+        price: getRounded(clamp(representative.estimate.price * storeMultiplier, 0.75, 35), 2),
+        co2Kg: representative.estimate.co2Kg
+      },
+      averaged: {
+        count: candidateSummaries.length,
+        healthScore: Math.round(avgHealth),
+        price,
+        co2Kg: getRounded(clamp(avgCo2, 0.12, 40), 2)
+      }
+    },
+    debugSummary: `Averaged ${candidateSummaries.length} matches: ${matchedNames || 'fallback'} (source: ${ewgOverall != null ? 'EWG + OFF' : 'OFF/fallback'})`
+  };
+}
+
+function selectTopOffCandidates(products, productQuery, storeName, limit = 3) {
+  const productNeedle = normalizeSearchText(productQuery);
+  const storeNeedle = normalizeSearchText(storeName);
+  const scored = [];
+
+  for (const product of products) {
+    const name = normalizeSearchText(product.product_name || '');
+    const brand = normalizeSearchText(product.brands || '');
+    const stores = normalizeSearchText(product.stores || '');
+
+    const productRelevance = getProductRelevance(product, productNeedle);
+    if (productNeedle && productRelevance < getSearchRelevanceThreshold(productNeedle)) continue;
+
+    let score = 0;
+    if (name === productNeedle) score += 80;
+    if (name.includes(productNeedle)) score += 45;
+    score += productRelevance * 42;
+    if (storeNeedle && (brand.includes(storeNeedle) || stores.includes(storeNeedle))) score += 24;
+    if ((product.nutriscore_grade || '').trim()) score += 6;
+
+    scored.push({ product, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, Math.max(1, limit)).map((entry) => entry.product);
+}
+
+function getProductSiteUrl(product) {
+  const raw = String(product?.product_url || product?.url || product?.link || '').trim();
+  if (raw) return raw;
+
+  const code = String(product?.code || '').trim();
+  if (code) {
+    return `https://world.openfoodfacts.org/product/${encodeURIComponent(code)}`;
+  }
+
+  return 'https://world.openfoodfacts.org';
+}
+
+async function fetchOpenFoodFactsCandidates(productQuery, storeName) {
+  const terms = buildFlexibleSearchTerms(productQuery, storeName);
+  const byKey = new Map();
+
+  for (const term of terms) {
+    try {
+      const data = await fetchOpenFoodFactsSearch({
+        search_terms: term,
+        json: 'true',
+        page: '1',
+        page_size: '40',
+        fields: 'code,product_name,brands,stores,quantity,nutriscore_grade,ecoscore_grade,nova_group,nutriments,categories'
+      });
+
+      for (const item of (data.products || [])) {
+        if (!item || !item.product_name) continue;
+        const key = String(item.code || `${item.product_name}|${item.brands || ''}`).toLowerCase();
+        if (!key) continue;
+        byKey.set(key, item);
+      }
+
+      if (byKey.size >= 100) break;
+    } catch {
+      // Continue trying fallback term queries.
+    }
+  }
+
+  return Array.from(byKey.values());
+}
+
+function buildFallbackCandidate(productQuery, storeName) {
+  return {
+    product_name: String(productQuery || ''),
+    brands: String(storeName || ''),
+    stores: String(storeName || ''),
+    categories: String(productQuery || ''),
+    quantity: '650 g',
+    code: '',
+    nutriscore_grade: estimateFallbackNutriGrade(productQuery),
+    ecoscore_grade: 'c',
+    nova_group: 3
+  };
+}
+
+function estimateFallbackNutriGrade(productQuery) {
+  const value = String(productQuery || '').toLowerCase();
+  if (/salad|broccoli|spinach|apple|banana|berries|lentil|bean|oat|quinoa/.test(value)) return 'a';
+  if (/yogurt|milk|egg|chicken|turkey|rice/.test(value)) return 'b';
+  if (/cereal|bread|cracker|soup/.test(value)) return 'c';
+  if (/chips|soda|candy|cookie|pastry|ice cream|fried|bacon/.test(value)) return 'e';
+  return 'c';
+}
+
+function selectBestOffCandidate(products, productQuery, storeName) {
+  const productNeedle = normalizeSearchText(productQuery);
+  const storeNeedle = normalizeSearchText(storeName);
+  if (!products.length) return null;
+
+  let best = null;
+  let bestScore = -Infinity;
+  for (const product of products) {
+    const name = normalizeSearchText(product.product_name || '');
+    const brand = normalizeSearchText(product.brands || '');
+    const stores = normalizeSearchText(product.stores || '');
+
+    const productRelevance = getProductRelevance(product, productNeedle);
+    if (productNeedle && productRelevance < getSearchRelevanceThreshold(productNeedle)) continue;
+
+    let score = 0;
+    if (name === productNeedle) score += 80;
+    if (name.includes(productNeedle)) score += 45;
+    score += productRelevance * 42;
+    if (storeNeedle && (brand.includes(storeNeedle) || stores.includes(storeNeedle))) score += 24;
+    if ((product.nutriscore_grade || '').trim()) score += 6;
+
+    if (score > bestScore) {
+      best = product;
+      bestScore = score;
+    }
+  }
+
+  return best;
+}
+
+function overlapTokenScore(a, b) {
+  const left = new Set(String(a || '').split(/\s+/).filter(Boolean));
+  const right = new Set(String(b || '').split(/\s+/).filter(Boolean));
+  if (!left.size || !right.size) return 0;
+
+  let overlap = 0;
+  for (const token of right) {
+    if (left.has(token)) overlap += 1;
+  }
+  return overlap / Math.max(1, right.size);
+}
+
+async function fetchEwgScoreByUpc(upc) {
+  const normalized = String(upc || '').trim();
+  if (!/^\d{8,14}$/.test(normalized)) return null;
+
+  const candidates = [
+    `${API_PROXY_EWG_PRODUCT}/${normalized}`,
+    `${API_EWG_PRODUCT}/${normalized}?uuid=website`
+  ];
+  const payload = await fetchJsonFromCandidates(candidates);
+  if (!payload) return null;
+  const overall = Number(payload?.scores?.overall);
+  if (!Number.isFinite(overall)) return null;
+  return overall;
+}
+
+async function fetchStoreSignal(storeName) {
+  const value = String(storeName || '').trim();
+  if (!value) return 0;
+
+  try {
+    const directUrl = `${API_STORE_LOOKUP}?format=jsonv2&limit=5&q=${encodeURIComponent(`${value} grocery`)}`;
+    const rows = await fetchJsonFromCandidates([
+      `${API_PROXY_STORE_SIGNAL}?store=${encodeURIComponent(value)}`,
+      directUrl
+    ]);
+    return Array.isArray(rows) ? rows.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function getStorePriceMultiplier(storeName, signalCount) {
+  const value = String(storeName || '').toLowerCase();
+  if (/whole\s*foods|sprouts|fresh\s*market/.test(value)) return 1.25;
+  if (/costco|sam'?s\s*club/.test(value)) return 0.88;
+  if (/aldi|save|discount/.test(value)) return 0.9;
+  if (/target|walmart|kroger|meijer|publix/.test(value)) return 1;
+  if (signalCount >= 4) return 0.96;
+  if (signalCount === 0) return 1.08;
+  return 1;
+}
+
+function getStoreLocalBoost(storeName, signalCount) {
+  const value = String(storeName || '').toLowerCase();
+  if (/local|market|co-op|co op|farm/.test(value)) return 1.28;
+  if (/costco|walmart|target|sam'?s\s*club/.test(value)) return 0.88;
+  if (signalCount >= 4) return 1.04;
+  return 1;
+}
+
+function convertEwgOverallToHealth(overall) {
+  const bounded = clamp(Number(overall) || 10, 1, 10);
+  return Math.round(100 - ((bounded - 1) / 9) * 100);
+}
+
+function applyHomeDemoInsight(insight) {
+  const emissionsEl = document.getElementById('emissionsValue');
+  const priceEl = document.getElementById('homePriceValue');
+  const dollarEl = document.getElementById('dollarValue');
+  const healthEl = document.getElementById('homeHealthScore');
+  const healthGaugeEl = document.getElementById('homeHealthGaugeProgress');
+  const emissionsToneEl = document.getElementById('homeEmissionsTone');
+  const priceToneEl = document.getElementById('homePriceTone');
+  const dollarToneEl = document.getElementById('homeDollarTone');
+  const healthToneEl = document.getElementById('homeHealthTone');
+  const healthyPurchasesEl = document.getElementById('homeHealthyPurchases');
+
+  if (!emissionsEl || !priceEl || !dollarEl || !healthEl) return;
+
+  const prefs = getMetricPrefs();
+  const localShare = calcLocalShare(prefs, [{
+    price: insight.price,
+    co2Kg: insight.co2Kg,
+    localAffinity: insight.localAffinity
+  }]);
+  const localDollar = getRounded(insight.price * localShare, 2);
+
+  emissionsEl.textContent = `${insight.co2Kg.toFixed(2)}kg`;
+  priceEl.textContent = `$${insight.price.toFixed(2)}`;
+  dollarEl.textContent = `$${localDollar.toFixed(2)}`;
+  healthEl.textContent = String(insight.healthScore);
+
+  if (healthyPurchasesEl) {
+    const ewgPart = insight.ewgOverall != null ? `EWG ${insight.ewgOverall.toFixed(1)}/10` : 'no EWG match';
+    healthyPurchasesEl.textContent = `${insight.productName} (${ewgPart})`;
+  }
+
+  if (healthGaugeEl) {
+    const pct = clamp(insight.healthScore, 0, 100) / 100;
+    const total = healthGaugeEl.getTotalLength();
+    const fill = total * pct;
+    const color = insight.healthScore >= 75 ? '#84c62f' : insight.healthScore >= 55 ? '#d2a632' : '#f06e59';
+    healthGaugeEl.style.stroke = color;
+    healthGaugeEl.style.strokeDasharray = `${fill} ${Math.max(total - fill, 0.001)}`;
+  }
+
+  const emissionsTone = insight.co2Kg <= 0.8 ? 'good' : insight.co2Kg <= 1.8 ? 'mid' : 'bad';
+  const priceTone = insight.price <= 3.5 ? 'good' : insight.price <= 6.5 ? 'mid' : 'bad';
+  const dollarTone = localShare >= 0.55 ? 'good' : localShare >= 0.35 ? 'mid' : 'bad';
+  const healthTone = insight.healthScore >= 75 ? 'good' : insight.healthScore >= 55 ? 'mid' : 'bad';
+
+  if (emissionsToneEl) {
+    emissionsToneEl.textContent = emissionsTone === 'good' ? 'low' : emissionsTone === 'mid' ? 'moderate' : 'high';
+    emissionsToneEl.className = `demo-stat-tone ${emissionsTone}`;
+  }
+  if (priceToneEl) {
+    priceToneEl.textContent = priceTone === 'good' ? 'great price' : priceTone === 'mid' ? 'fair price' : 'high';
+    priceToneEl.className = `demo-stat-tone ${priceTone}`;
+  }
+  if (dollarToneEl) {
+    dollarToneEl.textContent = dollarTone === 'good' ? 'great local' : dollarTone === 'mid' ? 'mixed' : 'low local';
+    dollarToneEl.className = `demo-stat-tone ${dollarTone}`;
+  }
+  if (healthToneEl) {
+    healthToneEl.textContent = healthTone === 'good' ? 'great' : healthTone === 'mid' ? 'moderate' : 'low';
+    healthToneEl.className = `demo-stat-tone ${healthTone}`;
+  }
 }
 
 function showSearchPage() {
@@ -849,9 +1574,13 @@ async function ensureLocalProductNameIndex() {
 async function buildProductNameIndexFromApi() {
   const seedQueries = ['a', 'e', 'o', 'milk', 'bread', 'organic'];
   const requests = seedQueries.map((seed) => {
-    const url = `${API_SEARCH}?search_terms=${encodeURIComponent(seed)}&json=true&page=1&page_size=250&fields=product_name`;
-    return fetch(url)
-      .then((res) => res.json())
+    return fetchOpenFoodFactsSearch({
+      search_terms: seed,
+      json: 'true',
+      page: '1',
+      page_size: '250',
+      fields: 'product_name'
+    })
       .then((data) => (data.products || []).map((p) => String(p.product_name || '').trim()).filter(Boolean))
       .catch(() => []);
   });
@@ -876,46 +1605,84 @@ function dedupeTerms(items) {
   return out;
 }
 
+async function fetchOpenFoodFactsSearch(params) {
+  const directParams = new URLSearchParams(params);
+  const directSearchTerms = encodeURIComponent(String(params.search_terms || '').trim());
+  const page = encodeURIComponent(String(params.page || '1'));
+  const pageSize = encodeURIComponent(String(params.page_size || '20'));
+  const fields = encodeURIComponent(String(params.fields || SEARCH_FIELDS));
+  const candidates = [
+    `${API_PROXY_OFF_SEARCH}?${directParams.toString()}`,
+    `${API_SEARCH}?search_terms=${directSearchTerms}&json=true&page=${page}&page_size=${pageSize}&fields=${fields}`,
+    `${API_SEARCH_US}?search_terms=${directSearchTerms}&json=true&page=${page}&page_size=${pageSize}&fields=${fields}`
+  ];
+
+  const data = await fetchJsonFromCandidates(candidates);
+  if (!data) throw new Error('OpenFoodFacts lookup failed');
+  return data;
+}
+
+async function fetchOpenFoodFactsProduct(code, fields) {
+  const safeCode = encodeURIComponent(String(code || '').trim());
+  const safeFields = encodeURIComponent(String(fields || DETAIL_FIELDS));
+  const candidates = [
+    `${API_PROXY_OFF_PRODUCT}/${safeCode}?fields=${safeFields}`,
+    `${API_PRODUCT}/${safeCode}.json?fields=${safeFields}`
+  ];
+
+  const data = await fetchJsonFromCandidates(candidates);
+  if (!data) throw new Error('OpenFoodFacts product lookup failed');
+  return data;
+}
+
+async function fetchJsonFromCandidates(urls) {
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json'
+        }
+      });
+      if (!response.ok) continue;
+
+      const type = String(response.headers.get('content-type') || '').toLowerCase();
+      if (type && !type.includes('application/json') && !type.includes('application/problem+json')) continue;
+
+      const payload = await response.json();
+      if (payload && typeof payload === 'object') return payload;
+    } catch {
+      // Try next fallback endpoint.
+    }
+  }
+
+  return null;
+}
+
 function renderProfilePage() {
-  const topBoughtList = document.getElementById('topBoughtList');
-  const recentBoughtList = document.getElementById('recentBoughtList');
-  const allTimeLeaderboard = document.getElementById('allTimeLeaderboard');
-  const weeklyLeaderboard = document.getElementById('weeklyLeaderboard');
-  const profilePoints = document.getElementById('profilePoints');
-  const profileHealth = document.getElementById('profileHealth');
-  const profileMonthlyGain = document.getElementById('profileMonthlyGain');
-  const profileRank = document.getElementById('profileRank');
-  const profileWeeklyRank = document.getElementById('profileWeeklyRank');
-  const headerLeaderboardRank = document.getElementById('headerLeaderboardRank');
-  const profileLeaderboardLabel = document.getElementById('profileLeaderboardLabel');
-  if (!topBoughtList || !recentBoughtList || !allTimeLeaderboard || !weeklyLeaderboard || !profilePoints || !profileHealth || !profileRank || !profileWeeklyRank || !profileMonthlyGain) return;
+  const profilePage = document.getElementById('profilePage');
+  if (!profilePage) return;
 
-  const scored = getScoredBoughtItems();
+  profilePage.innerHTML = `<section class="about-screen fade-in">
+    <article class="about-message-card">
+      <h2>Healthy ecosystems is more than a mobile app. <span>It’s a mission.</span></h2>
+    </article>
 
-  const totalPoints = scored.reduce((sum, item) => sum + item.points, 0);
-  const averageHealth = scored.length ? Math.round(scored.reduce((sum, item) => sum + item.healthScore, 0) / scored.length) : 0;
-  const monthlyGain = getMonthlyScoreGain(scored);
-  const weeklyGain = getWeeklyScoreGain(scored);
+    <article class="about-image-card">
+      <img src="https://images.unsplash.com/photo-1490818387583-1baba5e638af?auto=format&fit=crop&w=1400&q=80" alt="Fresh vegetables on a table" loading="lazy" />
+    </article>
 
-  profilePoints.textContent = String(totalPoints);
-  profileHealth.textContent = String(averageHealth);
-  profileMonthlyGain.textContent = `+${monthlyGain}`;
+    <article class="about-copy-block">
+      <h3>Can communities co-create a more equitable world through data?</h3>
+      <p>That’s what we seek to understand at Healthy Ecosystems. See how your choices affect your neighbors with the Healthy Ecosystems App.</p>
+      <button class="about-support-btn" type="button">Support Us</button>
+    </article>
+  </section>
 
-  topBoughtList.innerHTML = renderTopBoughtRows(scored);
-  recentBoughtList.innerHTML = renderRecentBoughtRows(scored);
+  <p class="home-page-footer about-footer">© 2026 Healthy Ecosystems</p>
 
-  const board = buildAllTimeLeaderboard(totalPoints);
-  const userRank = board.findIndex((entry) => entry.user === 'Liam Nelson') + 1;
-  const rankText = `#${userRank || board.length}`;
-  profileRank.textContent = rankText;
-  if (headerLeaderboardRank) headerLeaderboardRank.textContent = rankText;
-  if (profileLeaderboardLabel) profileLeaderboardLabel.textContent = `Leaderboard ${rankText}`;
-  allTimeLeaderboard.innerHTML = renderLeaderboardRows(board);
-
-  const weeklyBoard = buildWeeklyLeaderboard(weeklyGain);
-  const userWeeklyRank = weeklyBoard.findIndex((entry) => entry.user === 'Liam Nelson') + 1;
-  profileWeeklyRank.textContent = `#${userWeeklyRank || weeklyBoard.length}`;
-  weeklyLeaderboard.innerHTML = renderLeaderboardRows(weeklyBoard);
+  <section class="about-side-note fade-in">
+    <p>Side note: Healthy Ecosystems blends product labels, local store context, and nutrition signals to make decisions easier without adding noise.</p>
+  </section>`;
 }
 
 function getScoredBoughtItems() {
@@ -1110,6 +1877,8 @@ function renderHomeEcosystemSummary() {
   const homeHealthScoreEl = document.getElementById('homeHealthScore');
   const homeHealthGaugeArcEl = document.getElementById('homeHealthGaugeArc');
   const homeHealthGaugeTickEl = document.getElementById('homeHealthGaugeTick');
+  const homeHealthGaugeProgressEl = document.getElementById('homeHealthGaugeProgress');
+  const homeHealthToneEl = document.getElementById('homeHealthTone');
   const homeListStatsEl = document.getElementById('homeListStats');
   const homeListSummaryEl = document.getElementById('homeListSummary');
   if (!heroScoreEl || !heroWeeklyRankEl || !homeHealthyPurchasesEl) return;
@@ -1141,6 +1910,20 @@ function renderHomeEcosystemSummary() {
     homeHealthGaugeTickEl.style.left = `${10 + pct * 80}%`;
     homeHealthGaugeTickEl.style.top = '2px';
     homeHealthGaugeTickEl.style.background = '#f0f2f4';
+  }
+
+  if (homeHealthGaugeProgressEl) {
+    const pct = clamp(avgHealth, 0, 100) / 100;
+    const pathLength = homeHealthGaugeProgressEl.getTotalLength();
+    const fill = pathLength * pct;
+    const gaugeColor = avgHealth >= 75 ? '#84c62f' : avgHealth >= 55 ? '#d2a632' : '#f06e59';
+    homeHealthGaugeProgressEl.style.stroke = gaugeColor;
+    homeHealthGaugeProgressEl.style.strokeDasharray = `${fill} ${Math.max(pathLength - fill, 0.001)}`;
+  }
+
+  if (homeHealthToneEl) {
+    homeHealthToneEl.textContent = avgHealth >= 75 ? 'great' : avgHealth >= 55 ? 'moderate' : 'low';
+    homeHealthToneEl.className = `demo-stat-tone ${avgHealth >= 75 ? 'good' : avgHealth >= 55 ? 'mid' : 'bad'}`;
   }
 
   if (homeStatusLowEl && homeStatusMidEl && homeStatusHighEl && homeRatingLabelEl) {
@@ -1507,6 +2290,10 @@ function updateDashboardMetrics() {
   const budgetSubEl = document.getElementById('budgetSub');
   const dollarEl = document.getElementById('dollarValue');
   const dollarSubEl = document.getElementById('dollarSub');
+  const homePriceValueEl = document.getElementById('homePriceValue');
+  const homePriceToneEl = document.getElementById('homePriceTone');
+  const homeEmissionsToneEl = document.getElementById('homeEmissionsTone');
+  const homeDollarToneEl = document.getElementById('homeDollarTone');
   if (!emissionsEl || !budgetEl || !dollarEl || !emissionsSubEl || !budgetSubEl || !dollarSubEl) return;
 
   const prefs = getMetricPrefs();
@@ -1539,6 +2326,28 @@ function updateDashboardMetrics() {
   const dollarStatus = localShare >= 0.55 ? 'good' : localShare >= 0.35 ? 'moderate' : 'bad';
   const dollarDepth = clamp01(localShare >= 0.55 ? (1 - localShare) / 0.45 : localShare >= 0.35 ? (0.55 - localShare) / 0.2 : (0.35 - localShare) / 0.35);
   applyMetricTone(dollarEl, dollarStatus, dollarDepth);
+
+  if (homePriceValueEl) {
+    const avgPrice = items.length ? totalSpend / items.length : 0;
+    homePriceValueEl.textContent = `$${avgPrice.toFixed(2)}`;
+  }
+
+  if (homePriceToneEl) {
+    const avgPrice = items.length ? totalSpend / items.length : 0;
+    const priceTone = avgPrice <= 4.5 ? 'good' : avgPrice <= 8.5 ? 'mid' : 'bad';
+    homePriceToneEl.textContent = priceTone === 'good' ? 'great price' : priceTone === 'mid' ? 'fair price' : 'high';
+    homePriceToneEl.className = `demo-stat-tone ${priceTone}`;
+  }
+
+  if (homeEmissionsToneEl) {
+    homeEmissionsToneEl.textContent = emissionsStatus === 'good' ? 'low' : emissionsStatus === 'moderate' ? 'moderate' : 'high';
+    homeEmissionsToneEl.className = `demo-stat-tone ${emissionsStatus === 'good' ? 'good' : emissionsStatus === 'moderate' ? 'mid' : 'bad'}`;
+  }
+
+  if (homeDollarToneEl) {
+    homeDollarToneEl.textContent = dollarStatus === 'good' ? 'great local' : dollarStatus === 'moderate' ? 'mixed' : 'low local';
+    homeDollarToneEl.className = `demo-stat-tone ${dollarStatus === 'good' ? 'good' : dollarStatus === 'moderate' ? 'mid' : 'bad'}`;
+  }
 
   renderHomeEcosystemSummary();
 }
@@ -1727,5 +2536,6 @@ function esc(s) {
 initMetricControls();
 loadLocalProductNameIndex();
 ensureLocalProductNameIndex();
+populateHomeDemoSelectors();
 renderProfilePage();
 updateDashboardMetrics();

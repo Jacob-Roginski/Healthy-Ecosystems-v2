@@ -33,15 +33,20 @@
     </aside>
 
     <section class="dashboard" id="dashboard">
-      <div class="status-bar">
-        <span>9:41</span>
-        <div class="status-icons">
-          <span class="island"></span>
-          <span class="signal"></span>
+      <header class="landing-topbar snapshot-only">
+        <div class="brand-wrap">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <p class="brand-text">Healthy<br />Ecosystems</p>
         </div>
-      </div>
+        <nav class="landing-links" aria-label="Primary">
+          <button class="landing-link active" data-nav="home" type="button" onclick="showHome()">Demo</button>
+          <button class="landing-link" data-nav="profile" type="button" onclick="showProfile()">About</button>
+        </nav>
+      </header>
 
-      <header class="user-bar">
+      <header class="user-bar home-hooks-only">
         <h1>Liam Nelson <span id="headerLeaderboardRank">#1</span></h1>
         <div class="user-avatar">LN</div>
       </header>
@@ -71,81 +76,103 @@
         <button class="quick-chip" data-q="oat milk">Oat Milk</button>
       </div>
 
-      <section class="card hero-card snapshot-only">
-        <div class="hero-top">
-          <div>
-            <p class="hero-title">Ecosystems Score</p>
-            <p class="hero-rank"><b id="heroWeeklyRank">#1</b> <span>(this week)</span></p>
+      <section class="home-demo snapshot-only">
+        <div class="home-demo-left">
+          <h2>Learn about your<br />impact for</h2>
+
+          <label class="demo-input-wrap" for="demoProductInput">
+            <input id="demoProductInput" class="demo-select" type="text" placeholder="Search food product" autocomplete="off" />
+          </label>
+
+          <p class="demo-from-label">from</p>
+          <label class="demo-select-wrap" for="demoStoreSelect">
+            <select id="demoStoreSelect" class="demo-select">
+              <option value="Meijer">Meijer</option>
+              <option value="Whole Foods">Whole Foods</option>
+              <option value="Trader Joe's">Trader Joe's</option>
+              <option value="Costco">Costco</option>
+              <option value="Kroger">Kroger</option>
+            </select>
+          </label>
+
+          <div class="demo-actions">
+            <button class="demo-calc-btn" type="button" onclick="calculateHomeDemo()">Calculate</button>
+            <button class="demo-view-btn" type="button" onclick="viewProductsByPlace()">View Products</button>
           </div>
-          <button class="icon-btn" aria-label="Info" onclick="openScoreInfoModal()">i</button>
-        </div>
 
-        <div class="hero-score-row">
-          <p class="hero-score" id="homeEcosystemScore">1000</p>
-          <p class="hero-trip"><span>▲</span> <span id="homeHealthyPurchases">0 healthy buys</span></p>
-        </div>
+          <p class="demo-calc-debug" id="homeCalcDebug"></p>
 
-        <div class="rating-block">
-          <p id="homeRatingLabel">Rating Status</p>
-          <div class="rating-row">
-            <div class="rating-track">
-              <span class="segment-low" id="homeStatusLow"></span>
-              <span class="segment-mid" id="homeStatusMid"></span>
-              <span class="segment-high" id="homeStatusHigh"></span>
+          <section class="demo-method-example" id="homeMethodExample" aria-live="polite">
+            <p class="demo-method-example-title">Example comparison</p>
+            <div class="demo-method-example-grid">
+              <article class="demo-method-example-card">
+                <span>Single match</span>
+                <strong id="homeSingleMethodScore">--</strong>
+                <small id="homeSingleMethodMeta">Waiting for a calculation</small>
+              </article>
+              <article class="demo-method-example-card">
+                <span>Averaged top 10</span>
+                <strong id="homeAverageMethodScore">--</strong>
+                <small id="homeAverageMethodMeta">Waiting for a calculation</small>
+              </article>
             </div>
-            <button class="recent-btn" type="button" onclick="openRecentContributionModal()">Recent</button>
+          </section>
+
+          <div class="home-hooks-only">
+            <span id="homeEcosystemScore"></span>
+            <span id="heroWeeklyRank"></span>
+            <span id="homeHealthyPurchases"></span>
+            <span id="homeRatingLabel"></span>
+            <span id="homeStatusLow"></span>
+            <span id="homeStatusMid"></span>
+            <span id="homeStatusHigh"></span>
+            <span id="homeHealthGaugeArc"></span>
+            <span id="homeHealthGaugeTick"></span>
+            <span id="homeListSummary"></span>
+            <span id="homeListStats"></span>
+            <span id="budgetValue"></span>
+            <span id="budgetSub"></span>
           </div>
         </div>
+
+        <div class="home-demo-grid">
+          <article class="demo-stat-card">
+            <p class="demo-stat-title">Emissions<br />(Monthly)</p>
+            <p class="demo-stat-value" id="emissionsValue">0.00kg</p>
+            <p class="demo-stat-tone bad" id="homeEmissionsTone">high</p>
+            <span class="home-hooks-only" id="emissionsSub"></span>
+          </article>
+
+          <article class="demo-stat-card">
+            <p class="demo-stat-title">Price</p>
+            <p class="demo-stat-value" id="homePriceValue">$0.00</p>
+            <p class="demo-stat-tone good" id="homePriceTone">great price</p>
+          </article>
+
+          <article class="demo-stat-card">
+            <p class="demo-stat-title">Local Dollar</p>
+            <p class="demo-stat-value" id="dollarValue">$0.00</p>
+            <p class="demo-stat-tone bad" id="homeDollarTone">high</p>
+            <span class="home-hooks-only" id="dollarSub"></span>
+          </article>
+
+          <article class="demo-stat-card health-stat-card">
+            <p class="demo-stat-title">Health Score</p>
+            <div class="demo-health-gauge">
+              <svg viewBox="0 0 120 68" role="img" aria-label="Health score gauge">
+                <path d="M10 58 A50 50 0 0 1 110 58" class="gauge-track" />
+                <path d="M10 58 A50 50 0 0 1 110 58" class="gauge-progress" id="homeHealthGaugeProgress" />
+              </svg>
+              <p id="homeHealthScore">0</p>
+            </div>
+            <p class="demo-stat-tone good" id="homeHealthTone">great</p>
+          </article>
+        </div>
       </section>
 
-      <section class="metric card snapshot-only">
-        <div>
-          <p class="metric-label">Emissions</p>
-          <p class="metric-sub" id="emissionsSub">(this month)</p>
-        </div>
-        <p class="metric-value" id="emissionsValue">0.00kg</p>
-      </section>
+      <section class="demo-product-results snapshot-only" id="demoProductResults" aria-live="polite"></section>
 
-      <section class="metric card snapshot-only">
-        <div>
-          <p class="metric-label">Budget</p>
-          <p class="metric-sub" id="budgetSub">(this month)</p>
-        </div>
-        <div>
-          <p class="metric-value" id="budgetValue">$0.00 / $0.00</p>
-          <button class="metric-edit-btn" type="button" onclick="openBudgetSettingsModal()">Edit budget</button>
-        </div>
-      </section>
-
-      <section class="metric card snapshot-only">
-        <div>
-          <p class="metric-label">Dollar</p>
-          <p class="metric-sub" id="dollarSub">(stays local this month)</p>
-        </div>
-        <div>
-          <p class="metric-value" id="dollarValue">$0.00</p>
-          <button class="metric-edit-btn" type="button" onclick="openLocationSettingsModal()">Update location</button>
-        </div>
-      </section>
-
-      <div class="detail-grid snapshot-only">
-        <section class="card mini">
-          <p class="mini-title">Health Score</p>
-          <p class="mini-sub">(products only)</p>
-          <div class="gauge">
-            <div class="gauge-arc" id="homeHealthGaugeArc"></div>
-            <div class="gauge-mask"></div>
-            <div class="gauge-tick" id="homeHealthGaugeTick"></div>
-            <p id="homeHealthScore">0</p>
-          </div>
-        </section>
-
-        <section class="card mini list-card-static">
-          <p class="mini-title">My List</p>
-          <p class="mini-sub" id="homeListSummary">(composition)</p>
-          <div id="homeListStats"></div>
-        </section>
-      </div>
+      <p class="home-page-footer snapshot-only">&copy; 2026 Healthy Ecosystems</p>
 
       <div id="content"></div>
 
@@ -167,62 +194,7 @@
         </button>
       </nav>
 
-      <section id="profilePage" class="profile-page-view" aria-hidden="true">
-        <p class="profile-page-title">Profile</p>
-
-        <div class="profile-head card">
-          <div class="profile-avatar">LN</div>
-          <div>
-            <h2>Liam Nelson</h2>
-            <p id="profileLeaderboardLabel">Leaderboard #1</p>
-          </div>
-        </div>
-
-        <div class="profile-stats card">
-          <div>
-            <strong id="profileMonthlyGain">+0</strong>
-            <span>Monthly Score Gain</span>
-          </div>
-          <div>
-            <strong id="profilePoints">0</strong>
-            <span>Points</span>
-          </div>
-          <div>
-            <strong id="profileHealth">0</strong>
-            <span>Health</span>
-          </div>
-        </div>
-
-        <section class="profile-list card">
-          <div class="profile-list-head">
-            <h3>Top Bought Items</h3>
-          </div>
-          <div id="topBoughtList"></div>
-        </section>
-
-        <section class="profile-list card">
-          <div class="profile-list-head">
-            <h3>Recent Buys</h3>
-          </div>
-          <div id="recentBoughtList"></div>
-        </section>
-
-        <section class="profile-list card">
-          <div class="profile-list-head leaderboard-title">
-            <h3>Weekly Leaderboard</h3>
-            <span id="profileWeeklyRank">#1</span>
-          </div>
-          <div id="weeklyLeaderboard"></div>
-        </section>
-
-        <section class="profile-list card">
-          <div class="profile-list-head leaderboard-title">
-            <h3>All-Time Leaderboard</h3>
-            <span id="profileRank">#1</span>
-          </div>
-          <div id="allTimeLeaderboard"></div>
-        </section>
-      </section>
+      <section id="profilePage" class="profile-page-view" aria-hidden="true"></section>
 
       <section id="listPage" class="list-page-view" aria-hidden="true">
         <p class="profile-page-title">My List</p>
