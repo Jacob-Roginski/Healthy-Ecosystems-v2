@@ -36,7 +36,9 @@
       <header class="landing-topbar snapshot-only">
         <div class="brand-wrap">
           <div class="brand-mark" aria-hidden="true">
-            <span></span><span></span><span></span><span></span>
+            <span></span><span></span><span></span>
+            <span></span><span></span><span></span>
+            <span></span><span></span><span></span>
           </div>
           <p class="brand-text">Healthy<br />Ecosystems</p>
         </div>
@@ -78,15 +80,17 @@
 
       <section class="home-demo snapshot-only">
         <div class="home-demo-left">
-          <h2>Learn about your<br />impact for</h2>
+          <h1 class="home-section-title">Learn about your<br />impact for</h1>
 
           <label class="demo-input-wrap" for="demoProductInput">
-            <input id="demoProductInput" class="demo-select" type="text" placeholder="Search food product" autocomplete="off" />
+            <span class="sr-only">Food product</span>
+            <input id="demoProductInput" class="demo-select" type="text" placeholder="Search food product" autocomplete="off" aria-label="Food product" />
           </label>
 
           <p class="demo-from-label">from</p>
           <label class="demo-select-wrap" for="demoStoreSelect">
-            <select id="demoStoreSelect" class="demo-select">
+            <span class="sr-only">Store</span>
+            <select id="demoStoreSelect" class="demo-select" aria-label="Store">
               <option value="Meijer">Meijer</option>
               <option value="Whole Foods">Whole Foods</option>
               <option value="Trader Joe's">Trader Joe's</option>
@@ -138,20 +142,20 @@
         <div class="home-demo-grid">
           <article class="demo-stat-card">
             <p class="demo-stat-title">Emissions<br />(Monthly)</p>
-            <p class="demo-stat-value" id="emissionsValue">0.00kg</p>
+            <p class="demo-stat-value" id="emissionsValue">0.58 kg</p>
             <p class="demo-stat-tone bad" id="homeEmissionsTone">high</p>
             <span class="home-hooks-only" id="emissionsSub"></span>
           </article>
 
           <article class="demo-stat-card">
             <p class="demo-stat-title">Price</p>
-            <p class="demo-stat-value" id="homePriceValue">$0.00</p>
+            <p class="demo-stat-value" id="homePriceValue">$2.19</p>
             <p class="demo-stat-tone good" id="homePriceTone">great price</p>
           </article>
 
           <article class="demo-stat-card">
             <p class="demo-stat-title">Local Dollar</p>
-            <p class="demo-stat-value" id="dollarValue">$0.00</p>
+            <p class="demo-stat-value" id="dollarValue">$350</p>
             <p class="demo-stat-tone bad" id="homeDollarTone">high</p>
             <span class="home-hooks-only" id="dollarSub"></span>
           </article>
@@ -163,11 +167,90 @@
                 <path d="M10 58 A50 50 0 0 1 110 58" class="gauge-track" />
                 <path d="M10 58 A50 50 0 0 1 110 58" class="gauge-progress" id="homeHealthGaugeProgress" />
               </svg>
-              <p id="homeHealthScore">0</p>
+              <p id="homeHealthScore">85</p>
             </div>
             <p class="demo-stat-tone good" id="homeHealthTone">great</p>
           </article>
         </div>
+      </section>
+
+      <section class="home-knowledge snapshot-only" aria-labelledby="knowledgeHeading">
+        <div class="knowledge-left">
+          <h2 id="knowledgeHeading" class="home-section-title">Test your knowledge<br />for shopping at</h2>
+          <label class="demo-select-wrap" for="knowledgeStoreSelect">
+            <span class="sr-only">Quiz store</span>
+            <select id="knowledgeStoreSelect" class="demo-select" aria-label="Quiz store">
+              <option>Walmart</option>
+              <option>Meijer</option>
+              <option>Whole Foods</option>
+              <option>Costco</option>
+            </select>
+          </label>
+
+          <article class="knowledge-score-card" aria-live="polite">
+            <p class="knowledge-score-title">You got <strong id="knowledgeScoreText">4 of 6</strong> correct!</p>
+            <p class="knowledge-score-copy">Way to go. Learn more about environmental scores when you explore popular products</p>
+            <button class="knowledge-explore-btn" type="button" onclick="document.getElementById('homeExploreSection').scrollIntoView({ behavior: 'smooth', block: 'start' });">Explore Products</button>
+          </article>
+        </div>
+
+        <div class="knowledge-right">
+          <h3 class="knowledge-title">Drag &amp; drop items in the order of their ecosystem score</h3>
+          <p class="knowledge-scale-label">Best for the environment</p>
+
+          <ul class="knowledge-list" id="knowledgeList" aria-label="Draggable product ranking list">
+            <li class="knowledge-row" draggable="true" data-score="98" data-item="beef">
+              <span class="knowledge-status status-good" aria-hidden="true">✓</span>
+              <span class="knowledge-name">Beef</span>
+              <span class="knowledge-score">Score <b>98</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+            <li class="knowledge-row" draggable="true" data-score="45" data-item="multi-grain-bread">
+              <span class="knowledge-status status-bad" aria-hidden="true">✕</span>
+              <span class="knowledge-name">Multi Grain Bread</span>
+              <span class="knowledge-score">Score <b>45</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+            <li class="knowledge-row" draggable="true" data-score="60" data-item="potato-chips">
+              <span class="knowledge-status status-good" aria-hidden="true">✓</span>
+              <span class="knowledge-name">Potato Chips</span>
+              <span class="knowledge-score">Score <b>60</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+            <li class="knowledge-row" draggable="true" data-score="45" data-item="apples">
+              <span class="knowledge-status status-bad" aria-hidden="true">✕</span>
+              <span class="knowledge-name">Apples</span>
+              <span class="knowledge-score">Score <b>45</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+            <li class="knowledge-row" draggable="true" data-score="60" data-item="milk">
+              <span class="knowledge-status status-good" aria-hidden="true">✓</span>
+              <span class="knowledge-name">Milk</span>
+              <span class="knowledge-score">Score <b>60</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+            <li class="knowledge-row" draggable="true" data-score="60" data-item="chicken-breast">
+              <span class="knowledge-status status-good" aria-hidden="true">✓</span>
+              <span class="knowledge-name">Chicken Breast</span>
+              <span class="knowledge-score">Score <b>60</b></span>
+              <span class="knowledge-drag" aria-hidden="true">⋮⋮</span>
+            </li>
+          </ul>
+
+          <div class="knowledge-footer-row">
+            <p class="knowledge-scale-label">Worst for the environment</p>
+            <button class="knowledge-reset-btn" type="button" onclick="resetKnowledgeList()">Try again</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="home-explore snapshot-only" id="homeExploreSection" aria-labelledby="exploreHeading">
+        <div class="explore-heading-wrap">
+          <h2 id="exploreHeading" class="home-section-title">Explore Products</h2>
+          <p>Learn more about your impact by checking out everyday products</p>
+        </div>
+
+        <div id="exploreGrid" class="explore-grid" role="list" aria-label="Popular products"></div>
       </section>
 
       <section class="demo-product-results snapshot-only" id="demoProductResults" aria-live="polite"></section>

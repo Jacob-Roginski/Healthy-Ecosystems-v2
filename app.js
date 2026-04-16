@@ -82,6 +82,20 @@ const HEALTHY_SEARCH_SUGGESTIONS = [
     image: 'https://images.unsplash.com/photo-1606787366850-de6330128bfc?auto=format&fit=crop&w=320&q=70'
   }
 ];
+const HIGH_SCORE_PRODUCT_POOL = [
+  { name: 'Organic Baby Spinach', brand: 'Fresh Valley', query: 'organic baby spinach', score: 96, thumb: 'thumb-green' },
+  { name: 'Unsweetened Almond Milk', brand: 'Califia Farms', query: 'unsweetened almond milk', score: 95, thumb: 'thumb-blue' },
+  { name: 'Plain Greek Yogurt', brand: 'Fage', query: 'plain greek yogurt', score: 94, thumb: 'thumb-indigo' },
+  { name: 'Steel Cut Oats', brand: "Bob's Red Mill", query: 'steel cut oats', score: 93, thumb: 'thumb-yellow' },
+  { name: 'Natural Peanut Butter', brand: 'Smucker\'s', query: 'natural peanut butter', score: 92, thumb: 'thumb-orange' },
+  { name: 'Wild Alaskan Salmon', brand: 'Safe Catch', query: 'wild alaskan salmon', score: 97, thumb: 'thumb-red' },
+  { name: 'Brown Rice Cakes', brand: 'Lundberg', query: 'brown rice cakes', score: 90, thumb: 'thumb-gold' },
+  { name: 'Extra Virgin Olive Oil', brand: 'California Olive Ranch', query: 'extra virgin olive oil', score: 98, thumb: 'thumb-green' },
+  { name: 'Whole Wheat Bread', brand: 'Dave\'s Killer Bread', query: 'whole wheat bread', score: 91, thumb: 'thumb-orange' },
+  { name: 'No-Salt Black Beans', brand: 'Goya', query: 'black beans no salt', score: 89, thumb: 'thumb-indigo' },
+  { name: 'Frozen Blueberries', brand: 'Wyman\'s', query: 'frozen blueberries', score: 94, thumb: 'thumb-blue' },
+  { name: 'Low Sodium Lentil Soup', brand: 'Amy\'s Kitchen', query: 'low sodium lentil soup', score: 92, thumb: 'thumb-red' }
+];
 let debounceTimer;
 let suggestDebounceTimer;
 let localProductNameIndex = [];
@@ -577,6 +591,138 @@ function showHome() {
   populateHomeDemoSelectors();
   updateDashboardMetrics();
   renderHomeEcosystemSummary();
+  initKnowledgeListDnD();
+  renderHomeExploreProducts();
+}
+
+function evaluateKnowledgeList() {
+  const list = document.getElementById('knowledgeList');
+  const scoreText = document.getElementById('knowledgeScoreText');
+  const scoreCopy = document.querySelector('.knowledge-score-copy');
+  if (!list || !scoreText || !scoreCopy) return;
+
+  const rows = Array.from(list.querySelectorAll('.knowledge-row'));
+  if (!rows.length) return;
+
+  const expectedOrder = [...rows].sort((a, b) => {
+    const scoreDiff = Number(b.dataset.score) - Number(a.dataset.score);
+    if (scoreDiff !== 0) return scoreDiff;
+
+    const aName = String(a.dataset.item || a.querySelector('.knowledge-name')?.textContent || '').toLowerCase();
+    const bName = String(b.dataset.item || b.querySelector('.knowledge-name')?.textContent || '').toLowerCase();
+    return aName.localeCompare(bName);
+  });
+
+  const expectedKeyByIndex = expectedOrder.map((row) => String(row.dataset.item || '').trim());
+  let correct = 0;
+
+  rows.forEach((row, index) => {
+    const key = String(row.dataset.item || '').trim();
+    const isCorrect = key && key === expectedKeyByIndex[index];
+    const status = row.querySelector('.knowledge-status');
+    row.classList.toggle('is-correct', isCorrect);
+    row.classList.toggle('is-wrong', !isCorrect);
+    if (status) {
+      status.classList.toggle('status-good', isCorrect);
+      status.classList.toggle('status-bad', !isCorrect);
+      status.textContent = isCorrect ? '✓' : '✕';
+    }
+    if (isCorrect) correct += 1;
+  });
+
+  scoreText.textContent = `${correct} of ${rows.length}`;
+  if (correct === rows.length) {
+    scoreCopy.textContent = 'Perfect order. Great job ranking these products by ecosystem score.';
+  } else if (correct >= Math.ceil(rows.length * 0.67)) {
+    scoreCopy.textContent = 'Nice work. You are close. Try moving one or two rows to improve your score.';
+  } else {
+    scoreCopy.textContent = 'Keep trying. Drag the list so higher ecosystem scores stay near the top.';
+  }
+}
+
+function initKnowledgeListDnD() {
+  const list = document.getElementById('knowledgeList');
+  if (!list || list.dataset.bound === 'true') return;
+
+  let dragged = null;
+  const rows = Array.from(list.querySelectorAll('.knowledge-row'));
+  const initialMarkup = rows.map((row) => row.outerHTML).join('');
+  list.dataset.initialMarkup = initialMarkup;
+
+  list.addEventListener('dragstart', (event) => {
+    const row = event.target instanceof Element ? event.target.closest('.knowledge-row') : null;
+    if (!row) return;
+    dragged = row;
+    row.classList.add('dragging');
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', row.querySelector('.knowledge-name')?.textContent || '');
+    }
+  });
+
+  list.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    const over = event.target instanceof Element ? event.target.closest('.knowledge-row') : null;
+    if (!over || !dragged || over === dragged) return;
+
+    const overBox = over.getBoundingClientRect();
+    const insertAfter = event.clientY > overBox.top + (overBox.height / 2);
+    if (insertAfter) {
+      over.after(dragged);
+    } else {
+      over.before(dragged);
+    }
+  });
+
+  list.addEventListener('dragend', () => {
+    const active = list.querySelector('.knowledge-row.dragging');
+    if (active) active.classList.remove('dragging');
+    dragged = null;
+    evaluateKnowledgeList();
+  });
+
+  list.dataset.bound = 'true';
+  evaluateKnowledgeList();
+}
+
+function resetKnowledgeList() {
+  const list = document.getElementById('knowledgeList');
+  if (!list) return;
+  const initialMarkup = list.dataset.initialMarkup || '';
+  if (!initialMarkup) return;
+
+  list.innerHTML = initialMarkup;
+  list.dataset.bound = 'false';
+  initKnowledgeListDnD();
+  evaluateKnowledgeList();
+}
+
+function renderHomeExploreProducts() {
+  const grid = document.getElementById('exploreGrid');
+  if (!grid) return;
+
+  const picks = getRandomizedHighScoreProducts(6);
+  grid.innerHTML = picks.map((item) => `<article class="explore-card" role="listitem">
+    <button type="button" class="explore-card-hit" data-query="${esc(item.query)}" aria-label="Search ${esc(item.name)}">
+      <div class="explore-thumb ${esc(item.thumb)}" aria-hidden="true"></div>
+      <span class="explore-badge">${Number(item.score).toFixed(0)}</span>
+      <p class="explore-name">${esc(item.name)}</p>
+      <p class="explore-brand">${esc(item.brand)}</p>
+    </button>
+  </article>`).join('');
+
+  grid.querySelectorAll('.explore-card-hit').forEach((button) => {
+    button.addEventListener('click', () => {
+      const query = button.dataset.query || '';
+      if (query) runSuggestedSearch(query);
+    });
+  });
+}
+
+function getRandomizedHighScoreProducts(count) {
+  const max = Math.max(1, Number(count) || 6);
+  const shuffled = [...HIGH_SCORE_PRODUCT_POOL].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, Math.min(max, shuffled.length));
 }
 
 async function calculateHomeDemo() {
@@ -2539,3 +2685,5 @@ ensureLocalProductNameIndex();
 populateHomeDemoSelectors();
 renderProfilePage();
 updateDashboardMetrics();
+initKnowledgeListDnD();
+renderHomeExploreProducts();
